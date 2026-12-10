@@ -36,6 +36,20 @@ const span = (a: string, b?: string) =>
       </ul>
     </section>
   ))}
+  <script is:inline>
+    // Hide what's over (IST) while the page parses, so the list doesn't jump after first paint.
+    // Same date maths as istDate() in src/open.ts; inline scripts can't import it.
+    {
+      const p = Object.fromEntries(
+        new Intl.DateTimeFormat("en", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" })
+          .formatToParts(new Date())
+          .map((x) => [x.type, x.value]),
+      );
+      const today = `${p.year}-${p.month}-${p.day}`;
+      document.querySelectorAll(".ev").forEach((e) => (e.hidden = e.dataset.end < today));
+      document.querySelectorAll("[data-month]").forEach((m) => (m.hidden = !m.querySelector(".ev:not([hidden])")));
+    }
+  </script>
   <p class="src">Festival dates from the Hindu calendar at drikpanchang.com (worked out for Delhi; Ambala has the same days). Something missing, like a jagran or a mela in your mohalla? <a href={site.addEventUrl || `https://wa.me/${site.reportWhatsApp}?text=${encodeURIComponent("Event for Explore Mullana: ")}`}>Tell us</a>.</p>
 </Page>
 
@@ -51,11 +65,3 @@ const span = (a: string, b?: string) =>
   .note { font-size: 15px; margin-top: 4px; }
   .t .src { margin-top: 2px; }
 </style>
-
-<script>
-  import { istDate } from "../open";
-  // Hide what's over (IST). The page is built ahead of time, so this runs on the phone.
-  const today = istDate();
-  document.querySelectorAll<HTMLElement>(".ev").forEach((e) => (e.hidden = e.dataset.end! < today));
-  document.querySelectorAll<HTMLElement>("[data-month]").forEach((m) => (m.hidden = !m.querySelector(".ev:not([hidden])")));
-</script>
