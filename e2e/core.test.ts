@@ -162,7 +162,6 @@ test("a page visited online opens offline later", async () => {
     await context.close();
   }
 });
-||||||| parent of 9a86df6 (Hide past festivals before first paint)
 
 test("festivals hides past events without waiting for bundled scripts", async () => {
   const page = await phone();
