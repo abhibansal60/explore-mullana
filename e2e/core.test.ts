@@ -162,3 +162,15 @@ test("a page visited online opens offline later", async () => {
     await context.close();
   }
 });
+
+test("festivals hides past events without waiting for bundled scripts", async () => {
+  const page = await phone();
+  // A late module script hid them after first paint, and the list jumped (CLS 0.57 on a slow phone).
+  await page.route("**/_astro/*.js", (route) => route.abort());
+  await page.goto(base + "/festivals/");
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const shown = await page.locator(".ev:not([hidden])").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.end!));
+  assert.ok(shown.every((end) => end >= today), `past events shown: ${shown.filter((end) => end < today)}`);
+  assert.equal(await page.locator("section.month:not([hidden]) .ev:not([hidden])").count(), shown.length);
+  await page.close();
+});
