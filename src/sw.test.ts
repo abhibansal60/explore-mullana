@@ -8,6 +8,7 @@ function navigation(path: string, savedPaths: string[]) {
   const origin = "https://mullana.example";
   const listeners: Record<string, Function> = {};
   const saved = new Map(savedPaths.map((p) => [origin + p, new Response(p)]));
+  const key = (req: string | Request) => (typeof req === "string" ? new URL(req, origin).href : req.url);
   let timeout!: () => void;
   let resolveNetwork!: (res: Response) => void;
   let rejectNetwork!: (err: Error) => void;
@@ -21,8 +22,9 @@ function navigation(path: string, savedPaths: string[]) {
     URL,
     fetch: () => network,
     caches: {
-      match: async (req: string | Request) => saved.get(typeof req === "string" ? new URL(req, origin).href : req.url),
-      open: async () => ({ put: async () => {} }),
+      match: async (req: string | Request) => saved.get(key(req)),
+      // Opening a real cache takes a turn of the event loop, so the page can read the body first.
+      open: () => new Promise((ok) => setImmediate(() => ok({ put: async (req: Request, res: Response) => saved.set(key(req), res) }))),
     },
     setTimeout: (fn: () => void, ms: number) => {
       assert.equal(ms, 4000);
@@ -34,7 +36,7 @@ function navigation(path: string, savedPaths: string[]) {
     request: { method: "GET", mode: "navigate", url: origin + path },
     respondWith: (value: Promise<Response>) => (response = value),
   });
-  return { response, expire: () => timeout(), resolveNetwork, rejectNetwork };
+  return { response, saved, expire: () => timeout(), resolveNetwork, rejectNetwork };
 }
 
 for (const path of ["/?q=chai", "/around/"]) {
@@ -74,4 +76,14 @@ test("a prompt network response wins over the saved page", async () => {
   const nav = navigation("/helplines/", ["/", "/helplines/"]);
   nav.resolveNetwork(new Response("fresh helplines"));
   assert.equal(await (await nav.response).text(), "fresh helplines");
+});
+
+test("a page loaded from the network is saved for offline use", async () => {
+  const nav = navigation("/festivals/", ["/"]);
+  nav.resolveNetwork(new Response("festivals"));
+  // The browser reads the page body straight away.
+  assert.equal(await (await nav.response).text(), "festivals");
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(await nav.saved.get("https://mullana.example/festivals/")?.text(), "festivals");
 });

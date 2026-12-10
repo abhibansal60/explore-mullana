@@ -143,3 +143,22 @@ test("a stalled uncached navigation falls back to the offline directory", async 
     await context.close();
   }
 });
+
+test("a page visited online opens offline later", async () => {
+  const page = await phone();
+  const context = page.context();
+  try {
+    await page.goto(base + "/");
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await page.goto(base + "/festivals/");
+    const title = await page.title();
+    await page.waitForFunction(async () => !!(await caches.match("/festivals/")));
+    await context.setOffline(true);
+    await page.goto(base + "/festivals/");
+    assert.equal(await page.title(), title);
+    assert.deepEqual(page.errors, []);
+  } finally {
+    await context.close();
+  }
+});
