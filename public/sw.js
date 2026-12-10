@@ -1,9 +1,14 @@
 // Offline cache. Bump V to drop old caches.
-const V = "mullana-v5";
+const V = "mullana-v6";
 // Cached on install, with the CSS and JS they use, so they work offline from the first visit.
 const PRECACHE = ["/", "/helplines/"];
 
-const put = (req, res) => res.ok && caches.open(V).then((c) => c.put(req, res.clone()));
+// Clone before anything async: by the time the cache opens, the page has read the body.
+const put = (req, res) => {
+  if (!res.ok) return;
+  const copy = res.clone();
+  caches.open(V).then((c) => c.put(req, copy));
+};
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
