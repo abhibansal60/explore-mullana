@@ -43,9 +43,16 @@ const isUrl = (s) => /^https?:\/\//i.test(s.trim());
 // a contributor's Location must not make this machine fetch an arbitrary URL.
 // Google's own suffixes only (google.com, google.co.in, google.com.au, google.de): `google\.[a-z.]+` let google.evil.com through.
 const MAPS_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2}))$/i;
+// Each redirect hop is checked too: a short link or a Google redirect could otherwise send the fetch anywhere.
 export const resolveUrl = async (url) => {
-  if (!MAPS_HOSTS.test(new URL(url).hostname)) throw new Error(`location link is not a Google Maps link: ${url}`);
-  return (await fetch(url, { redirect: "follow", headers: { "user-agent": UA } })).url;
+  for (let hop = 0; hop < 6; hop++) {
+    if (!MAPS_HOSTS.test(new URL(url).hostname)) throw new Error(`location link is not a Google Maps link: ${url}`);
+    const res = await fetch(url, { redirect: "manual", headers: { "user-agent": UA } });
+    const next = res.status >= 300 && res.status < 400 && res.headers.get("location");
+    if (!next) return res.url || url;
+    url = new URL(next, url).href;
+  }
+  throw new Error(`too many redirects: ${url}`);
 };
 
 // Pure: row + the location text to parse (a resolved URL or plain coords) -> Shop. Throws on the first problem.

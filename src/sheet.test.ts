@@ -77,11 +77,31 @@ test("resolveUrl rejects look-alike hosts that only start with google.", async (
   }
   // Real Google Maps hosts still go through (fetch stubbed, no network).
   const real = globalThis.fetch;
-  globalThis.fetch = (async (u: string) => ({ url: u })) as any;
+  globalThis.fetch = (async (u: string) => ({ url: u, status: 200, headers: new Headers() })) as any;
   try {
     for (const url of ["https://maps.app.goo.gl/abc", "https://www.google.com/maps/x", "https://www.google.co.in/maps/x", "https://maps.google.com/?q=x"]) {
       assert.equal(await resolveUrl(url), url);
     }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("resolveUrl checks every redirect hop, not just the first host", async () => {
+  const real = globalThis.fetch;
+  const seen: string[] = [];
+  const hops: Record<string, string> = {
+    "https://maps.app.goo.gl/ok": "https://www.google.com/maps/place/x/@30.2,77.0,17z",
+    "https://goo.gl/bad": "http://169.254.169.254/latest",
+  };
+  globalThis.fetch = (async (u: string) => {
+    seen.push(u);
+    return hops[u] ? { url: u, status: 302, headers: new Headers({ location: hops[u] }) } : { url: u, status: 200, headers: new Headers() };
+  }) as any;
+  try {
+    assert.equal(await resolveUrl("https://maps.app.goo.gl/ok"), "https://www.google.com/maps/place/x/@30.2,77.0,17z");
+    await assert.rejects(resolveUrl("https://goo.gl/bad"), /not a Google Maps link/);
+    assert.ok(!seen.includes("http://169.254.169.254/latest"), "fetched the off-site redirect target");
   } finally {
     globalThis.fetch = real;
   }
