@@ -41,7 +41,8 @@ const isUrl = (s) => /^https?:\/\//i.test(s.trim());
 
 // Follows short-link redirects; returns the final URL text (HTML body is not needed). Only Google Maps links:
 // a contributor's Location must not make this machine fetch an arbitrary URL.
-const MAPS_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|(www\.)?google\.[a-z.]+|maps\.google\.[a-z.]+)$/i;
+// Google's own suffixes only (google.com, google.co.in, google.com.au, google.de): `google\.[a-z.]+` let google.evil.com through.
+const MAPS_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2}))$/i;
 export const resolveUrl = async (url) => {
   if (!MAPS_HOSTS.test(new URL(url).hostname)) throw new Error(`location link is not a Google Maps link: ${url}`);
   return (await fetch(url, { redirect: "follow", headers: { "user-agent": UA } })).url;

@@ -70,3 +70,19 @@ test("rowToShop rejects a slug that would break page paths and tap counts", () =
 test("resolveUrl only follows Google Maps links", async () => {
   await assert.rejects(resolveUrl("http://169.254.169.254/latest"), /not a Google Maps link/);
 });
+
+test("resolveUrl rejects look-alike hosts that only start with google.", async () => {
+  for (const url of ["https://google.evil.example/x", "https://maps.google.attacker.net/x", "https://www.google.com.evil.example/x"]) {
+    await assert.rejects(resolveUrl(url), /not a Google Maps link/, url);
+  }
+  // Real Google Maps hosts still go through (fetch stubbed, no network).
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => ({ url: u })) as any;
+  try {
+    for (const url of ["https://maps.app.goo.gl/abc", "https://www.google.com/maps/x", "https://www.google.co.in/maps/x", "https://maps.google.com/?q=x"]) {
+      assert.equal(await resolveUrl(url), url);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
