@@ -162,3 +162,19 @@ test("a page visited online opens offline later", async () => {
     await context.close();
   }
 });
+
+test("open badges move on when the app comes back to the front", async () => {
+  const page = await phone();
+  // shops.example.json's sample shop opens 08:00-20:00 IST. 01:00 UTC is 06:30 IST.
+  await page.clock.install({ time: new Date("2026-12-13T01:00:00Z") });
+  await page.goto(base + "/");
+  const badge = page.locator(".row:not(.place) .open-badge").first();
+  assert.match((await badge.textContent())!, /^Closed/);
+  // Left in the background until 08:30 IST, then reopened.
+  await page.clock.setFixedTime(new Date("2026-12-13T03:00:00Z"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  assert.match((await badge.textContent())!, /^Open/);
+  await page.click("#open-now");
+  assert.equal(await page.locator(".row:not(.place):not([hidden]) .open-badge.is-closed").count(), 0);
+  assert.deepEqual(page.errors, []);
+});

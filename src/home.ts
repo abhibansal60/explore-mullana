@@ -70,7 +70,14 @@ function renderToday() {
   share();
 }
 renderToday();
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && renderToday());
+// "Open now" moves on too: badges, tile counts and the Open now filter.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  renderToday();
+  markOpenBadges();
+  markTiles();
+  apply();
+});
 const q = $("q") as HTMLInputElement;
 const moreH = $("more-h");
 const rows = [...document.querySelectorAll<HTMLElement>(".row")];
@@ -101,10 +108,13 @@ const rowOpen = (r: HTMLElement) => {
 };
 
 // Open counts on the category tiles.
-document.querySelectorAll<HTMLElement>(".tile").forEach((t) => {
-  const n = rows.filter((r) => r.dataset.cat === t.dataset.cat && rowOpen(r)).length;
-  if (n) t.querySelector(".tile-open")!.textContent = `, ${n} open now`;
-});
+function markTiles() {
+  document.querySelectorAll<HTMLElement>(".tile").forEach((t) => {
+    const n = rows.filter((r) => r.dataset.cat === t.dataset.cat && rowOpen(r)).length;
+    t.querySelector(".tile-open")!.textContent = n ? `, ${n} open now` : "";
+  });
+}
+markTiles();
 
 function apply() {
   const term = q.value.trim();
