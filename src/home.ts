@@ -5,7 +5,6 @@ import { airBand, loadWeather } from "./weather";
 import { panchang, tithiName } from "./panchang";
 import { filterMap, initMap, set3D, showMe, showPin, showTown } from "./map";
 
-markOpenBadges();
 const $ = (id: string) => document.getElementById(id)!;
 
 // Today in Mullana: all dates in IST. Past events hide.
@@ -74,8 +73,6 @@ renderToday();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
   renderToday();
-  markOpenBadges();
-  markTiles();
   apply();
 });
 const q = $("q") as HTMLInputElement;
@@ -114,9 +111,11 @@ function markTiles() {
     t.querySelector(".tile-open")!.textContent = n ? `, ${n} open now` : "";
   });
 }
-markTiles();
 
 function apply() {
+  // Every open/closed label moves together, so a badge never disagrees with the Open now filter.
+  markOpenBadges();
+  markTiles();
   const term = q.value.trim();
   const terms = term.toLowerCase().split(/\s+/).filter(Boolean);
   const visible: string[] = [];
