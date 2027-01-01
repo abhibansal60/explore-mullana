@@ -165,13 +165,15 @@ test("a page visited online opens offline later", async () => {
 
 test("open badges move on when the app comes back to the front", async () => {
   const page = await phone();
-  // shops.example.json's sample shop opens 08:00-20:00 IST. 01:00 UTC is 06:30 IST.
-  await page.clock.install({ time: new Date("2026-12-13T01:00:00Z") });
   await page.goto(base + "/");
   const badge = page.locator(".row:not(.place) .open-badge").first();
+  // The shop's own opening time, so this passes with the real shops.json too.
+  const open = Date.parse(`2026-12-13T${await badge.getAttribute("data-open")}:00+05:30`);
+  await page.clock.install({ time: new Date(open - 30 * 60e3) });
+  await page.reload();
   assert.match((await badge.textContent())!, /^Closed/);
-  // Left in the background until 08:30 IST, then reopened.
-  await page.clock.setFixedTime(new Date("2026-12-13T03:00:00Z"));
+  // Left in the background until half an hour after opening, then reopened.
+  await page.clock.setFixedTime(new Date(open + 30 * 60e3));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
   assert.match((await badge.textContent())!, /^Open/);
   await page.click("#open-now");
