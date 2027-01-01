@@ -87,4 +87,5 @@ const share = `${shop.name}, Mullana. Open ${hours}. ${site.url}${path}`;
 <script>
   import { markOpenBadges } from "../../open";
   markOpenBadges();
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && markOpenBadges());
 </script>

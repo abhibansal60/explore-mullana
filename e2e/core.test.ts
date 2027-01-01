@@ -162,3 +162,39 @@ test("a page visited online opens offline later", async () => {
     await context.close();
   }
 });
+
+test("open badges move on when the app comes back to the front", async () => {
+  const page = await phone();
+  await page.goto(base + "/");
+  const badge = page.locator(".row:not(.place) .open-badge").first();
+  // The shop's own opening time, so this passes with the real shops.json too.
+  const open = Date.parse(`2026-12-13T${await badge.getAttribute("data-open")}:00+05:30`);
+  await page.clock.install({ time: new Date(open - 30 * 60e3) });
+  await page.reload();
+  assert.match((await badge.textContent())!, /^Closed/);
+  // Left in the background until half an hour after opening, then reopened.
+  await page.clock.setFixedTime(new Date(open + 30 * 60e3));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  assert.match((await badge.textContent())!, /^Open/);
+  await page.click("#open-now");
+  assert.equal(await page.locator(".row:not(.place):not([hidden]) .open-badge.is-closed").count(), 0);
+  assert.deepEqual(page.errors, []);
+});
+
+test("a shop that closes while the app is in front shows as closed on the next search", async () => {
+  const page = await phone();
+  await page.goto(base + "/");
+  const row = page.locator(".row:not(.place)").first();
+  const badge = row.locator(".open-badge");
+  const close = Date.parse(`2026-12-13T${await badge.getAttribute("data-close")}:00+05:30`);
+  await page.clock.install({ time: new Date(close - 10 * 60e3) });
+  await page.reload();
+  assert.match((await badge.textContent())!, /^Open/);
+  await page.clock.setFixedTime(new Date(close + 10 * 60e3));
+  await page.fill("#q", (await row.locator("h2").textContent())!.trim());
+  assert.match((await badge.textContent())!, /^Closed/);
+  // Tile counts agree with the badges.
+  const tiles = await page.locator(".tile-open").allTextContents();
+  assert.equal(tiles.reduce((n, t) => n + (parseInt(t.replace(/\D/g, "")) || 0), 0), await page.locator(".open-badge.is-open").count());
+  assert.deepEqual(page.errors, []);
+});

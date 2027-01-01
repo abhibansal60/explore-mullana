@@ -70,3 +70,55 @@ test("rowToShop rejects a slug that would break page paths and tap counts", () =
 test("resolveUrl only follows Google Maps links", async () => {
   await assert.rejects(resolveUrl("http://169.254.169.254/latest"), /not a Google Maps link/);
 });
+
+test("resolveUrl rejects look-alike hosts that only start with google.", async () => {
+  for (const url of ["https://google.evil.example/x", "https://maps.google.attacker.net/x", "https://www.google.com.evil.example/x"]) {
+    await assert.rejects(resolveUrl(url), /not a Google Maps link/, url);
+  }
+  // Real Google Maps hosts still go through (fetch stubbed, no network).
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => ({ url: u, status: 200, headers: new Headers() })) as any;
+  try {
+    for (const url of ["https://maps.app.goo.gl/abc", "https://www.google.com/maps/x", "https://www.google.co.in/maps/x", "https://maps.google.com/?q=x"]) {
+      assert.equal(await resolveUrl(url), url);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("resolveUrl checks every redirect hop, not just the first host", async () => {
+  const real = globalThis.fetch;
+  const seen: string[] = [];
+  const hops: Record<string, string> = {
+    "https://maps.app.goo.gl/ok": "https://www.google.com/maps/place/x/@30.2,77.0,17z",
+    "https://goo.gl/bad": "http://169.254.169.254/latest",
+  };
+  globalThis.fetch = (async (u: string) => {
+    seen.push(u);
+    return hops[u] ? { url: u, status: 302, headers: new Headers({ location: hops[u] }) } : { url: u, status: 200, headers: new Headers() };
+  }) as any;
+  try {
+    assert.equal(await resolveUrl("https://maps.app.goo.gl/ok"), "https://www.google.com/maps/place/x/@30.2,77.0,17z");
+    await assert.rejects(resolveUrl("https://goo.gl/bad"), /not a Google Maps link/);
+    assert.ok(!seen.includes("http://169.254.169.254/latest"), "fetched the off-site redirect target");
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test("resolveUrl accepts only domains Google owns, not every google.<country> name", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => ({ url: u, status: 200, headers: new Headers() })) as any;
+  try {
+    // Not Google's: on 2027-01-02 these pointed at 192.168.1.1, 127.0.0.1, a parking page and another company's server.
+    for (const host of ["google.com.si", "google.co.mn", "google.com.in", "www.google.co.cz", "maps.google.su"]) {
+      await assert.rejects(resolveUrl(`http://${host}/maps`), /not a Google Maps link/, host);
+    }
+    for (const host of ["maps.google.co.in", "www.google.com.au", "www.google.de", "google.co.uk", "www.google.cat", "WWW.GOOGLE.COM"]) {
+      assert.ok(await resolveUrl(`https://${host}/maps`), host);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});
