@@ -106,3 +106,19 @@ test("resolveUrl checks every redirect hop, not just the first host", async () =
     globalThis.fetch = real;
   }
 });
+
+test("resolveUrl accepts only domains Google owns, not every google.<country> name", async () => {
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => ({ url: u, status: 200, headers: new Headers() })) as any;
+  try {
+    // Not Google's: on 2027-01-02 these pointed at 192.168.1.1, 127.0.0.1, a parking page and another company's server.
+    for (const host of ["google.com.si", "google.co.mn", "google.com.in", "www.google.co.cz", "maps.google.su"]) {
+      await assert.rejects(resolveUrl(`http://${host}/maps`), /not a Google Maps link/, host);
+    }
+    for (const host of ["maps.google.co.in", "www.google.com.au", "www.google.de", "google.co.uk", "www.google.cat", "WWW.GOOGLE.COM"]) {
+      assert.ok(await resolveUrl(`https://${host}/maps`), host);
+    }
+  } finally {
+    globalThis.fetch = real;
+  }
+});

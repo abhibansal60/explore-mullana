@@ -41,12 +41,24 @@ const isUrl = (s) => /^https?:\/\//i.test(s.trim());
 
 // Follows short-link redirects; returns the final URL text (HTML body is not needed). Only Google Maps links:
 // a contributor's Location must not make this machine fetch an arbitrary URL.
-// Google's own suffixes only (google.com, google.co.in, google.com.au, google.de): `google\.[a-z.]+` let google.evil.com through.
-const MAPS_HOSTS = /^(maps\.app\.goo\.gl|goo\.gl|(www\.|maps\.)?google\.(com|co\.[a-z]{2}|com\.[a-z]{2}|[a-z]{2}))$/i;
+// Google's own domains, from https://www.google.com/supported_domains (2027-01-02). A pattern such as
+// google.co.<country> is not enough: google.com.si points at 192.168.1.1 and others belong to strangers.
+const GOOGLE_SUFFIXES = new Set(`
+  com ad ae com.af com.ag al am co.ao com.ar as at com.au az ba com.bd be bf bg com.bh bi bj com.bn com.bo
+  com.br bs bt co.bw by com.bz ca cd cf cg ch ci co.ck cl cm cn com.co co.cr com.cu cv com.cy cz de dj dk dm
+  com.do dz com.ec ee com.eg es com.et fi com.fj fm fr ga ge gg com.gh com.gi gl gm gr com.gt gy com.hk hn hr ht
+  hu co.id ie co.il im co.in iq is it je com.jm jo co.jp co.ke com.kh ki kg co.kr com.kw kz la com.lb li lk
+  co.ls lt lu lv com.ly co.ma md me mg mk ml com.mm mn com.mt mu mv mw com.mx com.my co.mz com.na com.ng com.ni
+  ne nl no com.np nr nu co.nz com.om com.pa com.pe com.pg com.ph com.pk pl pn com.pr ps pt com.py com.qa ro ru
+  rw com.sa com.sb sc se com.sg sh si sk com.sl sn so sm sr st com.sv td tg co.th com.tj tl tm tn to com.tr tt
+  com.tw co.tz com.ua co.ug co.uk com.uy co.uz com.vc co.ve co.vi com.vn vu ws rs co.za co.zm co.zw cat
+`.trim().split(/\s+/));
+const isMapsHost = (host) =>
+  host === "maps.app.goo.gl" || host === "goo.gl" || GOOGLE_SUFFIXES.has(host.match(/^(?:www\.|maps\.)?google\.(.+)$/)?.[1]);
 // Each redirect hop is checked too: a short link or a Google redirect could otherwise send the fetch anywhere.
 export const resolveUrl = async (url) => {
   for (let hop = 0; hop < 6; hop++) {
-    if (!MAPS_HOSTS.test(new URL(url).hostname)) throw new Error(`location link is not a Google Maps link: ${url}`);
+    if (!isMapsHost(new URL(url).hostname)) throw new Error(`location link is not a Google Maps link: ${url}`);
     const res = await fetch(url, { redirect: "manual", headers: { "user-agent": UA } });
     const next = res.status >= 300 && res.status < 400 && res.headers.get("location");
     if (!next) return res.url || url;
